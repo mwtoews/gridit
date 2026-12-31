@@ -100,8 +100,8 @@ def array_from_array(self, grid, array, resampling=None):
                 array.fill_value = fill_value
         kwds["src_nodata"] = nodata = array.fill_value
         array = array.filled()
-    src_crs = self.projection
-    dst_crs = grid.projection
+    src_crs = grid.projection
+    dst_crs = self.projection
     if not src_crs and not dst_crs:
         # TODO: is there a better catch-all projection?
         src_crs = dst_crs = CRS.from_epsg(3857)
@@ -126,7 +126,11 @@ def array_from_array(self, grid, array, resampling=None):
         **kwds,
     )
     if nodata is not None:
-        dst_array.mask = dst_array.data == nodata
+        if np.isnan(nodata):
+            dst_array.mask = np.isnan(dst_array.data)
+            dst_array.fill_value = nodata
+        else:
+            dst_array.mask = dst_array.data == nodata
     return dst_array
 
 
