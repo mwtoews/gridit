@@ -139,6 +139,42 @@ def test_array_from_array(caplog):
 
 
 @requires_pkg("rasterio")
+@pytest.mark.parametrize("reverse", [False, True])
+def test_array_from_array_different_crs(reverse):
+    # Near the equator, one degree spans about 111320 m in Web Mercator.
+    # Offset the projected grid by one column to check the direction of the warp.
+    src = Grid(1, (2, 3), (10, 2), projection="EPSG:4326")
+    dst = Grid(111320, (2, 3), (11 * 111320, 2 * 111320), projection="EPSG:3857")
+    values = np.arange(1, 7, dtype=np.int16).reshape(2, 3)
+    if reverse:
+        src, dst = dst, src
+        expected = [[0, 1, 2], [0, 4, 5]]
+    else:
+        expected = [[2, 3, 0], [5, 6, 0]]
+    result = dst.array_from_array(src, values, resampling="nearest")
+    np.testing.assert_array_equal(result.data, expected)
+    assert not result.mask.any()
+
+
+@requires_pkg("rasterio")
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("multiband", [False, True])
+def test_array_from_array_nan_nodata(dtype, multiband):
+    src = Grid(1, (2, 2), (10, 2))
+    dst = Grid(1, (2, 3), (10, 2))
+    values = np.ma.array([[0, 1], [2, 3]], mask=[[True, False], [False, False]])
+    if multiband:
+        values = np.ma.stack([values, values[::-1]])
+    values = values.astype(dtype)
+    values.fill_value = np.nan
+    result = dst.array_from_array(src, values)
+    np.testing.assert_array_equal(result.mask[..., :2], values.mask)
+    assert result.mask[..., 2].all()
+    np.testing.assert_array_equal(result.compressed(), values.compressed())
+    assert np.isnan(result.fill_value)
+
+
+@requires_pkg("rasterio")
 def test_array_from_raster_all(write_files):
     grid = Grid(100, (24, 18), (1748600.0, 5451200.0))
     ar = grid.array_from_raster(mana_dem_path)
